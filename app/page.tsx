@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase, Prospect } from "@/lib/supabase";
 
-const STAGES = ["Researched", "Email Drafted", "Email Sent", "No Response", "Connected", "Responded", "Call Booked", "Proposal Sent", "Follow Up", "Converted", "Not a Fit"];
+const STAGES = ["Researched", "Email Drafted", "Email Sent", "Connection Request Sent", "No Response", "Connected", "Responded", "Call Booked", "Proposal Sent", "Follow Up", "Converted", "Not a Fit"];
 const TRACKS = ["Track A — AI Advisory", "Track B — CMMC Compliance", "Both"];
 const PRIORITIES = ["High", "Medium", "Low"];
 const TIERS = ["Starter — $1,500", "Professional — $3,500", "Advisory — $250/hr"];
@@ -11,7 +11,7 @@ const stageColors: Record<string, string> = {
   "Researched": "bg-slate-800 text-slate-300 border border-slate-600",
   "Email Drafted": "bg-violet-900/40 text-violet-300 border border-violet-700",
   "Email Sent": "bg-blue-900/40 text-blue-300 border border-blue-700",
-  "No Response": "bg-slate-700 text-slate-300 border border-slate-500",
+  "Connection Request Sent": "bg-teal-900/40 text-teal-300 border border-teal-700",
   "Connected": "bg-indigo-900/40 text-indigo-300 border border-indigo-700",
   "Responded": "bg-cyan-900/40 text-cyan-300 border border-cyan-700",
   "Call Booked": "bg-amber-900/40 text-amber-300 border border-amber-700",
@@ -112,8 +112,8 @@ export default function Home() {
     const today = new Date();
     const updates: Partial<Prospect> = { stage };
 
-    // Auto-set last_contacted and follow_up_date when email is sent
-    if (stage === "Email Sent" || stage === "Email Drafted") {
+    // Auto-set last_contacted and follow_up_date when email is sent or connection requested
+    if (stage === "Email Sent" || stage === "Email Drafted" || stage === "Connection Request Sent") {
       updates.last_contacted = today.toISOString().split("T")[0];
       updates.follow_up_date = addBusinessDays(today, 4);
     }
@@ -185,13 +185,14 @@ export default function Home() {
   });
 
   // Pipeline grouping
-  const pipelineStages = ["Researched", "Email Drafted", "Email Sent", "No Response", "Connected", "Responded", "Call Booked", "Proposal Sent"];
+  const pipelineStages = ["Researched", "Email Drafted", "Email Sent", "Connection Request Sent", "No Response", "Connected", "Responded", "Call Booked", "Proposal Sent"];
   const pipelineGroups = pipelineStages.map(s => ({ stage: s, prospects: filtered.filter(p => p.stage === s) }));
 
   // Stats
   const stats = {
     total: prospects.length,
-    emailSent: prospects.filter(p => p.stage === "Email Sent").length,
+    emailSent: prospects.filter(p => p.stage === "Email Sent" || p.stage === "Email Drafted").length,
+    connectionSent: prospects.filter(p => p.stage === "Connection Request Sent").length,
     responded: prospects.filter(p => p.stage === "Responded").length,
     callBooked: prospects.filter(p => p.stage === "Call Booked").length,
     converted: prospects.filter(p => p.stage === "Converted").length,
@@ -244,9 +245,9 @@ export default function Home() {
           {[
             { label: "Total", value: stats.total, color: "text-slate-300" },
             { label: "Emailed", value: stats.emailSent, color: "text-blue-400" },
+            { label: "LinkedIn", value: stats.connectionSent, color: "text-teal-400" },
             { label: "Responded", value: stats.responded, color: "text-cyan-400" },
             { label: "Calls", value: stats.callBooked, color: "text-amber-400" },
-            { label: "Proposals", value: stats.proposalSent, color: "text-purple-400" },
             { label: "Converted", value: stats.converted, color: "text-emerald-400" },
             { label: "Due Today", value: stats.followUpDue, color: stats.followUpDue > 0 ? "text-red-400" : "text-slate-500" },
           ].map(({ label, value, color }) => (
