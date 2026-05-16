@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from "react";
 import { supabase, Prospect } from "@/lib/supabase";
 
 const STAGES = ["Researched", "Email Drafted", "Email Sent", "Connection Request Sent", "No Response", "Connected", "Responded", "Call Booked", "Proposal Sent", "Follow Up", "Converted", "Not a Fit"];
-const TRACKS = ["Track A — AI Advisory", "Track B — CMMC Compliance", "Both"];
+const TRACKS = ["Track A — AI Advisory", "Track B — CMMC Compliance", "Both", "DoD Mentor-Protégé"];
 const PRIORITIES = ["High", "Medium", "Low"];
 const TIERS = ["Starter — $1,500", "Professional — $3,500", "Advisory — $250/hr"];
 
@@ -30,7 +30,7 @@ const priorityColors: Record<string, string> = {
 const trackColors: Record<string, string> = {
   "Track A — AI Advisory": "text-blue-400",
   "Track B — CMMC Compliance": "text-emerald-400",
-  "Both": "text-amber-400",
+  "DoD Mentor-Protégé": "text-violet-400",
 };
 
 const emptyProspect: Prospect = {
@@ -193,6 +193,7 @@ export default function Home() {
     total: prospects.length,
     emailSent: prospects.filter(p => p.stage === "Email Sent" || p.stage === "Email Drafted").length,
     connectionSent: prospects.filter(p => p.stage === "Connection Request Sent").length,
+    mpp: prospects.filter(p => p.track === "DoD Mentor-Protégé").length,
     responded: prospects.filter(p => p.stage === "Responded").length,
     callBooked: prospects.filter(p => p.stage === "Call Booked").length,
     converted: prospects.filter(p => p.stage === "Converted").length,
@@ -241,11 +242,12 @@ export default function Home() {
       <div className="max-w-7xl mx-auto px-4 py-5">
 
         {/* Stats */}
-        <div className="grid grid-cols-4 md:grid-cols-7 gap-2 mb-5">
+        <div className="grid grid-cols-4 md:grid-cols-8 gap-2 mb-5">
           {[
             { label: "Total", value: stats.total, color: "text-slate-300" },
             { label: "Emailed", value: stats.emailSent, color: "text-blue-400" },
             { label: "LinkedIn", value: stats.connectionSent, color: "text-teal-400" },
+            { label: "MPP", value: stats.mpp, color: "text-violet-400" },
             { label: "Responded", value: stats.responded, color: "text-cyan-400" },
             { label: "Calls", value: stats.callBooked, color: "text-amber-400" },
             { label: "Converted", value: stats.converted, color: "text-emerald-400" },
@@ -295,7 +297,7 @@ export default function Home() {
                         )}
                         <div className="flex items-center justify-between">
                           <span className={`text-xs font-mono ${trackColors[p.track || ""] || "text-slate-400"}`}>
-                            {p.track?.includes("CMMC") ? "CMMC" : p.track?.includes("AI") ? "AI" : "Both"}
+                            {p.track?.includes("CMMC") ? "CMMC" : p.track?.includes("AI") ? "AI" : p.track?.includes("Mentor") ? "MPP" : "Both"}
                           </span>
                           <span className={`text-xs font-bold ${priorityColors[p.priority || ""] || "text-slate-400"}`}>{p.priority}</span>
                         </div>
@@ -322,7 +324,7 @@ export default function Home() {
                   <div className="text-xs text-slate-400">{p.contact_name} {p.contact_title ? `— ${p.contact_title}` : ""}</div>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className={`text-xs font-mono ${trackColors[p.track || ""] || "text-slate-400"}`}>{p.track?.split("—")[1]?.trim() || p.track}</span>
+                  <span className={`text-xs font-mono ${trackColors[p.track || ""] || "text-slate-400"}`}>{p.track?.includes("Mentor") ? "MPP" : p.track?.split("—")[1]?.trim() || p.track}</span>
                   <span className={`text-xs font-bold ${priorityColors[p.priority || ""] || ""}`}>{p.priority}</span>
                   <span className={`text-xs px-2 py-0.5 rounded-md font-mono ${stageColors[p.stage || ""] || ""}`}>{p.stage}</span>
                   {p.last_contacted && <span className="text-xs text-slate-500 font-mono">Last: {p.last_contacted}</span>}
