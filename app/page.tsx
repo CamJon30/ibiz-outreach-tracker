@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from "react";
 import { supabase, Prospect } from "@/lib/supabase";
 
 const STAGES = ["Researched", "Email Drafted", "Email Sent", "Connection Request Sent", "No Response", "Connected", "Responded", "Call Booked", "Proposal Sent", "Follow Up", "Converted", "Not a Fit"];
-const TRACKS = ["Track A — AI Advisory", "Track B — CMMC Compliance", "Both", "DoD Mentor-Protégé"];
+const TRACKS = ["Track A — AI Advisory", "Track B — CMMC Compliance", "Both", "DoD Mentor-Protege"];
 const PRIORITIES = ["High", "Medium", "Low"];
 const TIERS = ["Starter — $1,500", "Professional — $3,500", "Advisory — $250/hr"];
 
@@ -30,7 +30,7 @@ const priorityColors: Record<string, string> = {
 const trackColors: Record<string, string> = {
   "Track A — AI Advisory": "text-blue-400",
   "Track B — CMMC Compliance": "text-emerald-400",
-  "DoD Mentor-Protégé": "text-violet-400",
+  "DoD Mentor-Protege": "text-violet-400",
 };
 
 const emptyProspect: Prospect = {
@@ -99,7 +99,8 @@ export default function Home() {
     if (editingProspect?.id) {
       await supabase.from("prospects").update(form).eq("id", editingProspect.id);
     } else {
-      await supabase.from("prospects").insert([form]);
+      const { id: _id, created_at: _ca, ...insertData } = form;
+      await supabase.from("prospects").insert([insertData]);
     }
     await fetchProspects();
     setShowForm(false);
@@ -193,7 +194,7 @@ export default function Home() {
     total: prospects.length,
     emailSent: prospects.filter(p => p.stage === "Email Sent" || p.stage === "Email Drafted").length,
     connectionSent: prospects.filter(p => p.stage === "Connection Request Sent").length,
-    mpp: prospects.filter(p => p.track === "DoD Mentor-Protégé").length,
+    mpp: prospects.filter(p => p.track === "DoD Mentor-Protege").length,
     responded: prospects.filter(p => p.stage === "Responded").length,
     callBooked: prospects.filter(p => p.stage === "Call Booked").length,
     converted: prospects.filter(p => p.stage === "Converted").length,
@@ -297,7 +298,7 @@ export default function Home() {
                         )}
                         <div className="flex items-center justify-between">
                           <span className={`text-xs font-mono ${trackColors[p.track || ""] || "text-slate-400"}`}>
-                            {p.track?.includes("CMMC") ? "CMMC" : p.track?.includes("AI") ? "AI" : p.track?.includes("Mentor") ? "MPP" : "Both"}
+                            {p.track?.includes("CMMC") ? "CMMC" : p.track?.includes("AI") ? "AI" : p.track?.includes("Protege") ? "MPP" : "Both"}
                           </span>
                           <span className={`text-xs font-bold ${priorityColors[p.priority || ""] || "text-slate-400"}`}>{p.priority}</span>
                         </div>
@@ -324,7 +325,7 @@ export default function Home() {
                   <div className="text-xs text-slate-400">{p.contact_name} {p.contact_title ? `— ${p.contact_title}` : ""}</div>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className={`text-xs font-mono ${trackColors[p.track || ""] || "text-slate-400"}`}>{p.track?.includes("Mentor") ? "MPP" : p.track?.split("—")[1]?.trim() || p.track}</span>
+                  <span className={`text-xs font-mono ${trackColors[p.track || ""] || "text-slate-400"}`}>{p.track?.includes("Protege") ? "MPP" : p.track?.split("—")[1]?.trim() || p.track}</span>
                   <span className={`text-xs font-bold ${priorityColors[p.priority || ""] || ""}`}>{p.priority}</span>
                   <span className={`text-xs px-2 py-0.5 rounded-md font-mono ${stageColors[p.stage || ""] || ""}`}>{p.stage}</span>
                   {p.last_contacted && <span className="text-xs text-slate-500 font-mono">Last: {p.last_contacted}</span>}
