@@ -100,7 +100,11 @@ export default function Home() {
       await supabase.from("prospects").update(form).eq("id", editingProspect.id);
     } else {
       const { id: _id, created_at: _ca, ...insertData } = form;
-      await supabase.from("prospects").insert([insertData]);
+      // Convert all empty strings to undefined so Supabase stores NULL
+      const cleanData = Object.fromEntries(
+        Object.entries(insertData).map(([k, v]) => [k, v === "" ? undefined : v])
+      );
+      await supabase.from("prospects").insert([cleanData]);
     }
     await fetchProspects();
     setShowForm(false);
