@@ -25,4 +25,6 @@ export type Prospect = {
   proposal_sent?: boolean;
   proposal_tier?: string;
   outcome?: string;
+  initial_contact_date?: string;
+  no_response_date?: string;
 };
