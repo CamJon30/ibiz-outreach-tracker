@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase, Prospect } from "@/lib/supabase";
 
-const STAGES = ["Researched", "Email Drafted", "Email Sent", "Connection Request Sent", "No Response", "Connected", "Responded", "Call Booked", "Proposal Sent", "Follow Up", "Converted", "Not a Fit"];
+const STAGES = ["Researched", "Email Drafted", "Email Sent", "Follow Up Sent", "Connection Request Sent", "No Response", "Connected", "Responded", "Call Booked", "Proposal Sent", "Follow Up", "Converted", "Not a Fit"];
 const TRACKS = ["Track A — AI Advisory", "Track B — CMMC Compliance", "Both", "DoD Mentor-Protege"];
 const PRIORITIES = ["High", "Medium", "Low"];
 const TIERS = ["Starter — $1,500", "Professional — $3,500", "Advisory — $250/hr"];
@@ -11,7 +11,9 @@ const stageColors: Record<string, string> = {
   "Researched": "bg-slate-800 text-slate-300 border border-slate-600",
   "Email Drafted": "bg-violet-900/40 text-violet-300 border border-violet-700",
   "Email Sent": "bg-blue-900/40 text-blue-300 border border-blue-700",
+  "Follow Up Sent": "bg-sky-900/40 text-sky-300 border border-sky-700",
   "Connection Request Sent": "bg-teal-900/40 text-teal-300 border border-teal-700",
+  "No Response": "bg-slate-700 text-slate-300 border border-slate-500",
   "Connected": "bg-indigo-900/40 text-indigo-300 border border-indigo-700",
   "Responded": "bg-cyan-900/40 text-cyan-300 border border-cyan-700",
   "Call Booked": "bg-amber-900/40 text-amber-300 border border-amber-700",
@@ -41,8 +43,17 @@ const emptyProspect: Prospect = {
   proposal_sent: false, proposal_tier: "", outcome: "",
 };
 
-// Add N business days to a date (skip weekends)
-function addBusinessDays(date: Date, days: number): string {
+// Get today's date string in local timezone (YYYY-MM-DD)
+function todayLocalStr(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+// Add N business days, then nudge to next Tue/Wed/Thu send window
+function addSendDays(date: Date, days: number): string {
   const result = new Date(date);
   let added = 0;
   while (added < days) {
@@ -50,14 +61,20 @@ function addBusinessDays(date: Date, days: number): string {
     const day = result.getDay();
     if (day !== 0 && day !== 6) added++;
   }
-  return result.toISOString().split("T")[0];
+  // Nudge to next Tue/Wed/Thu if landed on Mon or Fri
+  while (![2, 3, 4].includes(result.getDay())) {
+    result.setDate(result.getDate() + 1);
+  }
+  const y = result.getFullYear();
+  const m = String(result.getMonth() + 1).padStart(2, "0");
+  const d = String(result.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
-// Check if a follow-up date is due (today or past)
+// Check if a follow-up date is due (today or past) using local date
 function isFollowUpDue(followUpDate?: string): boolean {
   if (!followUpDate) return false;
-  const today = new Date().toISOString().split("T")[0];
-  return followUpDate <= today;
+  return followUpDate <= todayLocalStr();
 }
 
 // Format date nicely
@@ -100,7 +117,6 @@ export default function Home() {
       await supabase.from("prospects").update(form).eq("id", editingProspect.id);
     } else {
       const { id: _id, created_at: _ca, ...insertData } = form;
-      // Convert all empty strings to undefined so Supabase stores NULL
       const cleanData = Object.fromEntries(
         Object.entries(insertData).map(([k, v]) => [k, v === "" ? undefined : v])
       );
@@ -117,18 +133,23 @@ export default function Home() {
     const today = new Date();
     const updates: Partial<Prospect> = { stage };
 
-    // Auto-set last_contacted and follow_up_date when email is sent or connection requested
-    if (stage === "Email Sent" || stage === "Email Drafted" || stage === "Connection Request Sent") {
-      updates.last_contacted = today.toISOString().split("T")[0];
-      updates.follow_up_date = addBusinessDays(today, 4);
+    // Auto-set last_contacted and follow_up_date -- nudge to Tue/Wed/Thu send window
+    if (stage === "Email Sent" || stage === "Connection Request Sent") {
+      updates.last_contacted = todayLocalStr();
+      updates.follow_up_date = addSendDays(today, 4);
     }
-    // Reset follow-up when they respond or book a call
+    // Follow Up Sent -- clears red flag, sets new 5 day window in Tue/Wed/Thu
+    if (stage === "Follow Up Sent") {
+      updates.last_contacted = todayLocalStr();
+      updates.follow_up_date = addSendDays(today, 5);
+    }
+    // No Response -- shorter 3 day window
+    if (stage === "No Response") {
+      updates.follow_up_date = addSendDays(today, 3);
+    }
+    // Clear follow-up when positive outcome
     if (stage === "Responded" || stage === "Call Booked" || stage === "Converted") {
       updates.follow_up_date = "";
-    }
-    // Set a new follow-up for no response -- try again in 3 business days
-    if (stage === "No Response") {
-      updates.follow_up_date = addBusinessDays(today, 3);
     }
 
     await supabase.from("prospects").update(updates).eq("id", id);
@@ -189,21 +210,21 @@ export default function Home() {
     return matchTrack && matchStage && matchSearch;
   });
 
-  // Pipeline grouping
-  const pipelineStages = ["Researched", "Email Drafted", "Email Sent", "Connection Request Sent", "No Response", "Connected", "Responded", "Call Booked", "Proposal Sent"];
+  // Pipeline grouping -- includes Follow Up Sent
+  const pipelineStages = ["Researched", "Email Drafted", "Email Sent", "Follow Up Sent", "Connection Request Sent", "No Response", "Connected", "Responded", "Call Booked", "Proposal Sent"];
   const pipelineGroups = pipelineStages.map(s => ({ stage: s, prospects: filtered.filter(p => p.stage === s) }));
 
-  // Stats
+  // Stats -- Emailed only counts Email Sent and Follow Up Sent (not Email Drafted)
   const stats = {
     total: prospects.length,
-    emailSent: prospects.filter(p => p.stage === "Email Sent" || p.stage === "Email Drafted").length,
+    emailSent: prospects.filter(p => p.stage === "Email Sent" || p.stage === "Follow Up Sent").length,
     connectionSent: prospects.filter(p => p.stage === "Connection Request Sent").length,
     mpp: prospects.filter(p => p.track === "DoD Mentor-Protege").length,
     responded: prospects.filter(p => p.stage === "Responded").length,
     callBooked: prospects.filter(p => p.stage === "Call Booked").length,
     converted: prospects.filter(p => p.stage === "Converted").length,
     proposalSent: prospects.filter(p => p.stage === "Proposal Sent").length,
-    followUpDue: prospects.filter(p => isFollowUpDue(p.follow_up_date) && !["Converted", "Not a Fit", "Responded", "Call Booked"].includes(p.stage || "")).length,
+    followUpDue: prospects.filter(p => isFollowUpDue(p.follow_up_date) && !["Converted", "Not a Fit", "Responded", "Call Booked", "Follow Up Sent"].includes(p.stage || "")).length,
   };
 
   return (
@@ -214,7 +235,7 @@ export default function Home() {
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-4 flex-wrap">
           <div>
             <div className="text-xs font-bold tracking-widest text-blue-400 uppercase">IBIZ Digital Solutions</div>
-            <div className="font-mono text-xs text-slate-600">// outreach_tracker_v1.0</div>
+            <div className="font-mono text-xs text-slate-600">// outreach_tracker_v1.1</div>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search company or contact..."
@@ -287,10 +308,10 @@ export default function Home() {
                   <div className="space-y-2">
                     {group.map(p => (
                       <div key={p.id} onClick={() => setSelectedProspect(p)}
-                        className={`bg-[#10141C] border rounded-xl p-3 cursor-pointer transition-all hover:border-[#252D40] ${selectedProspect?.id === p.id ? "border-blue-600" : isFollowUpDue(p.follow_up_date) && !["Converted","Not a Fit","Responded","Call Booked"].includes(p.stage||"") ? "border-red-700/60" : "border-[#1E2535]"}`}>
+                        className={`bg-[#10141C] border rounded-xl p-3 cursor-pointer transition-all hover:border-[#252D40] ${selectedProspect?.id === p.id ? "border-blue-600" : isFollowUpDue(p.follow_up_date) && !["Converted","Not a Fit","Responded","Call Booked","Follow Up Sent"].includes(p.stage||"") ? "border-red-700/60" : "border-[#1E2535]"}`}>
                         <div className="flex items-start justify-between gap-1 mb-0.5">
                           <div className="font-semibold text-sm text-slate-100 truncate flex-1">{p.company}</div>
-                          {isFollowUpDue(p.follow_up_date) && !["Converted","Not a Fit","Responded","Call Booked"].includes(p.stage||"") && (
+                          {isFollowUpDue(p.follow_up_date) && !["Converted","Not a Fit","Responded","Call Booked","Follow Up Sent"].includes(p.stage||"") && (
                             <span className="text-xs bg-red-900/40 text-red-400 border border-red-700 px-1.5 py-0.5 rounded flex-shrink-0">Due</span>
                           )}
                         </div>
@@ -357,12 +378,12 @@ export default function Home() {
           <div className="p-4 space-y-4">
 
             {/* Follow-up due banner */}
-            {isFollowUpDue(selectedProspect.follow_up_date) && !["Converted","Not a Fit","Responded","Call Booked"].includes(selectedProspect.stage||"") && (
+            {isFollowUpDue(selectedProspect.follow_up_date) && !["Converted","Not a Fit","Responded","Call Booked","Follow Up Sent"].includes(selectedProspect.stage||"") && (
               <div className="bg-red-950/40 border border-red-700/60 rounded-xl p-3 flex items-center gap-3">
                 <span className="text-lg">🔔</span>
                 <div>
                   <div className="text-xs font-bold text-red-400">Follow-up due</div>
-                  <div className="text-xs text-red-300">Due {formatDate(selectedProspect.follow_up_date)} — draft a follow-up or move to No Response</div>
+                  <div className="text-xs text-red-300">Due {formatDate(selectedProspect.follow_up_date)} — send a follow-up and move to Follow Up Sent</div>
                 </div>
               </div>
             )}
@@ -431,7 +452,7 @@ export default function Home() {
               <div className="flex gap-2 mb-2">
                 <select value={draftStage} onChange={e => setDraftStage(e.target.value)}
                   className="flex-1 bg-[#181D28] border border-[#252D40] rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-blue-500">
-                  {STAGES.slice(0, 7).map(s => <option key={s}>{s}</option>)}
+                  {STAGES.slice(0, 8).map(s => <option key={s}>{s}</option>)}
                 </select>
                 <button onClick={generateDraft} disabled={draftLoading}
                   className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 rounded-lg text-xs font-bold transition-all whitespace-nowrap">
