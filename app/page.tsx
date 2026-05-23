@@ -35,12 +35,13 @@ const trackColors: Record<string, string> = {
   "DoD Mentor-Protege": "text-violet-400",
 };
 
-const emptyProspect: Prospect = {
+const emptyProspect = {
   company: "", industry: "", location: "", track: TRACKS[0],
   priority: "Medium", contact_name: "", contact_title: "",
   contact_email: "", stage: "Researched", outreach_angle: "",
   pain_points: "", notes: "", last_contacted: "", follow_up_date: "",
   proposal_sent: false, proposal_tier: "", outcome: "",
+  initial_contact_date: "", no_response_date: "",
 };
 
 function todayLocalStr(): string {
@@ -86,7 +87,7 @@ export default function Home() {
   const [showForm, setShowForm] = useState(false);
   const [editingProspect, setEditingProspect] = useState<Prospect | null>(null);
   const [selectedProspect, setSelectedProspect] = useState<Prospect | null>(null);
-  const [form, setForm] = useState<Prospect>(emptyProspect);
+  const [form, setForm] = useState<Prospect & { initial_contact_date?: string; no_response_date?: string }>(emptyProspect as Prospect);
   const [saving, setSaving] = useState(false);
   const [draftEmail, setDraftEmail] = useState("");
   const [draftStage, setDraftStage] = useState("Email Sent");
@@ -109,7 +110,11 @@ export default function Home() {
     if (!form.company.trim()) return;
     setSaving(true);
     if (editingProspect?.id) {
-      await supabase.from("prospects").update(form).eq("id", editingProspect.id);
+      // Include new date fields in update
+      const updateData = { ...form } as Record<string, unknown>;
+      if (!updateData.initial_contact_date) updateData.initial_contact_date = null;
+      if (!updateData.no_response_date) updateData.no_response_date = null;
+      await supabase.from("prospects").update(updateData).eq("id", editingProspect.id);
     } else {
       const { id: _id, created_at: _ca, ...insertData } = form;
       const cleanData = Object.fromEntries(
@@ -195,7 +200,8 @@ export default function Home() {
   }
 
   function openEdit(p: Prospect) {
-    setForm({ ...p });
+    const pAny = p as Prospect & { initial_contact_date?: string; no_response_date?: string };
+    setForm({ ...pAny, initial_contact_date: pAny.initial_contact_date || "", no_response_date: pAny.no_response_date || "" } as Prospect);
     setEditingProspect(p);
     setShowForm(true);
     setSelectedProspect(null);
@@ -537,6 +543,10 @@ export default function Home() {
                   { label: "Contact Name", key: "contact_name", placeholder: "e.g. Sarah Mitchell" },
                   { label: "Contact Title", key: "contact_title", placeholder: "e.g. VP of Operations" },
                   { label: "Contact Email", key: "contact_email", placeholder: "e.g. smitchell@company.com" },
+                  { label: "Initial Contact Date", key: "initial_contact_date", placeholder: "", type: "date" },
+                  { label: "Follow Up Sent Date", key: "last_contacted", placeholder: "", type: "date" },
+                  { label: "No Response Date", key: "no_response_date", placeholder: "", type: "date" },
+                  { label: "Next Follow Up Date", key: "follow_up_date", placeholder: "", type: "date" },
                   { label: "Proposal Tier", key: "proposal_tier", placeholder: "", type: "select", options: ["", ...TIERS] },
                   { label: "Outcome", key: "outcome", placeholder: "e.g. Interested, revisit Q3" },
                 ].map(({ label, key, placeholder, type, options }) => (
