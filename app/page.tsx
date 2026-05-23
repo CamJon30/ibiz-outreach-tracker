@@ -133,17 +133,18 @@ export default function Home() {
     const today = new Date();
     const updates: Partial<Prospect> & { initial_contact_date?: string; no_response_date?: string } = { stage };
 
-    // Initial contact -- first touch
+    // Initial contact -- only set when email actually sent or connection request sent
     if (stage === "Email Sent" || stage === "Connection Request Sent") {
       updates.initial_contact_date = todayLocalStr();
       updates.last_contacted = todayLocalStr();
       updates.follow_up_date = addSendDays(today, 4);
     }
-    // Follow Up Sent -- second touch, clears red flag
+    // Follow Up Sent -- second touch, updates last_contacted only (not initial_contact_date)
     if (stage === "Follow Up Sent") {
       updates.last_contacted = todayLocalStr();
       updates.follow_up_date = addSendDays(today, 5);
     }
+    // Email Drafted -- never sets any dates, just tracks the stage
     // No Response -- log the date they went cold
     if (stage === "No Response") {
       updates.no_response_date = todayLocalStr();
