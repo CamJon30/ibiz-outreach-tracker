@@ -43,7 +43,6 @@ const emptyProspect: Prospect = {
   proposal_sent: false, proposal_tier: "", outcome: "",
 };
 
-// Get today's date string in local timezone (YYYY-MM-DD)
 function todayLocalStr(): string {
   const now = new Date();
   const y = now.getFullYear();
@@ -52,7 +51,6 @@ function todayLocalStr(): string {
   return `${y}-${m}-${d}`;
 }
 
-// Add N business days, then nudge to next Tue/Wed/Thu send window
 function addSendDays(date: Date, days: number): string {
   const result = new Date(date);
   let added = 0;
@@ -61,7 +59,6 @@ function addSendDays(date: Date, days: number): string {
     const day = result.getDay();
     if (day !== 0 && day !== 6) added++;
   }
-  // Nudge to next Tue/Wed/Thu if landed on Mon or Fri
   while (![2, 3, 4].includes(result.getDay())) {
     result.setDate(result.getDate() + 1);
   }
@@ -71,13 +68,11 @@ function addSendDays(date: Date, days: number): string {
   return `${y}-${m}-${d}`;
 }
 
-// Check if a follow-up date is due (today or past) using local date
 function isFollowUpDue(followUpDate?: string): boolean {
   if (!followUpDate) return false;
   return followUpDate <= todayLocalStr();
 }
 
-// Format date nicely
 function formatDate(dateStr?: string): string {
   if (!dateStr) return "";
   const d = new Date(dateStr + "T12:00:00");
@@ -131,25 +126,28 @@ export default function Home() {
 
   async function updateStage(id: string, stage: string) {
     const today = new Date();
-    const updates: Partial<Prospect> = { stage };
+    const updates: Partial<Prospect> & { initial_contact_date?: string; no_response_date?: string } = { stage };
 
-    // Auto-set last_contacted and follow_up_date -- nudge to Tue/Wed/Thu send window
+    // Initial contact -- first touch
     if (stage === "Email Sent" || stage === "Connection Request Sent") {
+      updates.initial_contact_date = todayLocalStr();
       updates.last_contacted = todayLocalStr();
       updates.follow_up_date = addSendDays(today, 4);
     }
-    // Follow Up Sent -- clears red flag, sets new 5 day window in Tue/Wed/Thu
+    // Follow Up Sent -- second touch, clears red flag
     if (stage === "Follow Up Sent") {
       updates.last_contacted = todayLocalStr();
       updates.follow_up_date = addSendDays(today, 5);
     }
-    // No Response -- shorter 3 day window
+    // No Response -- log the date they went cold
     if (stage === "No Response") {
+      updates.no_response_date = todayLocalStr();
       updates.follow_up_date = addSendDays(today, 3);
     }
-    // Clear follow-up when positive outcome
+    // Clear follow-up on positive outcomes
     if (stage === "Responded" || stage === "Call Booked" || stage === "Converted") {
       updates.follow_up_date = "";
+      updates.no_response_date = "";
     }
 
     await supabase.from("prospects").update(updates).eq("id", id);
@@ -210,11 +208,9 @@ export default function Home() {
     return matchTrack && matchStage && matchSearch;
   });
 
-  // Pipeline grouping -- includes Follow Up Sent
   const pipelineStages = ["Researched", "Email Drafted", "Email Sent", "Follow Up Sent", "Connection Request Sent", "No Response", "Connected", "Responded", "Call Booked", "Proposal Sent"];
   const pipelineGroups = pipelineStages.map(s => ({ stage: s, prospects: filtered.filter(p => p.stage === s) }));
 
-  // Stats -- Emailed only counts Email Sent and Follow Up Sent (not Email Drafted)
   const stats = {
     total: prospects.length,
     emailSent: prospects.filter(p => p.stage === "Email Sent" || p.stage === "Follow Up Sent").length,
@@ -223,9 +219,11 @@ export default function Home() {
     responded: prospects.filter(p => p.stage === "Responded").length,
     callBooked: prospects.filter(p => p.stage === "Call Booked").length,
     converted: prospects.filter(p => p.stage === "Converted").length,
-    proposalSent: prospects.filter(p => p.stage === "Proposal Sent").length,
     followUpDue: prospects.filter(p => isFollowUpDue(p.follow_up_date) && !["Converted", "Not a Fit", "Responded", "Call Booked", "Follow Up Sent"].includes(p.stage || "")).length,
   };
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sp = selectedProspect as any;
 
   return (
     <main className="min-h-screen bg-[#0A0D12] text-slate-100">
@@ -235,7 +233,7 @@ export default function Home() {
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-4 flex-wrap">
           <div>
             <div className="text-xs font-bold tracking-widest text-blue-400 uppercase">IBIZ Digital Solutions</div>
-            <div className="font-mono text-xs text-slate-600">// outreach_tracker_v1.1</div>
+            <div className="font-mono text-xs text-slate-600">// outreach_tracker_v1.2</div>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search company or contact..."
@@ -295,8 +293,6 @@ export default function Home() {
             <button onClick={openAdd} className="px-6 py-2.5 bg-blue-600 hover:bg-blue-500 rounded-lg text-sm font-bold transition-all">Add First Prospect</button>
           </div>
         ) : view === "pipeline" ? (
-
-          /* Pipeline View */
           <div className="overflow-x-auto pb-4">
             <div className="flex gap-3 min-w-max">
               {pipelineGroups.map(({ stage, prospects: group }) => (
@@ -337,10 +333,7 @@ export default function Home() {
               ))}
             </div>
           </div>
-
         ) : (
-
-          /* List View */
           <div className="space-y-2">
             {filtered.map(p => (
               <div key={p.id} onClick={() => setSelectedProspect(p)}
@@ -383,7 +376,52 @@ export default function Home() {
                 <span className="text-lg">🔔</span>
                 <div>
                   <div className="text-xs font-bold text-red-400">Follow-up due</div>
-                  <div className="text-xs text-red-300">Due {formatDate(selectedProspect.follow_up_date)} — send a follow-up and move to Follow Up Sent</div>
+                  <div className="text-xs text-red-300">Due {formatDate(selectedProspect.follow_up_date)} — send follow-up and move to Follow Up Sent</div>
+                </div>
+              </div>
+            )}
+
+            {/* Touch Point Timeline */}
+            {(sp?.initial_contact_date || selectedProspect.follow_up_date || sp?.no_response_date) && (
+              <div className="bg-[#181D28] border border-[#252D40] rounded-xl p-3">
+                <div className="text-xs font-mono text-slate-500 uppercase tracking-widest mb-3">Touch Point Timeline</div>
+                <div className="space-y-2">
+                  {sp?.initial_contact_date && (
+                    <div className="flex items-center gap-3">
+                      <div className="w-2 h-2 rounded-full bg-blue-400 flex-shrink-0" />
+                      <div className="flex-1">
+                        <div className="text-xs text-slate-400">Initial Contact</div>
+                        <div className="text-xs font-mono text-blue-400">{formatDate(sp.initial_contact_date)}</div>
+                      </div>
+                    </div>
+                  )}
+                  {selectedProspect.last_contacted && sp?.initial_contact_date !== selectedProspect.last_contacted && (
+                    <div className="flex items-center gap-3">
+                      <div className="w-2 h-2 rounded-full bg-sky-400 flex-shrink-0" />
+                      <div className="flex-1">
+                        <div className="text-xs text-slate-400">Follow Up Sent</div>
+                        <div className="text-xs font-mono text-sky-400">{formatDate(selectedProspect.last_contacted)}</div>
+                      </div>
+                    </div>
+                  )}
+                  {sp?.no_response_date && (
+                    <div className="flex items-center gap-3">
+                      <div className="w-2 h-2 rounded-full bg-slate-400 flex-shrink-0" />
+                      <div className="flex-1">
+                        <div className="text-xs text-slate-400">No Response</div>
+                        <div className="text-xs font-mono text-slate-400">{formatDate(sp.no_response_date)}</div>
+                      </div>
+                    </div>
+                  )}
+                  {selectedProspect.follow_up_date && !["Converted","Not a Fit","Responded","Call Booked"].includes(selectedProspect.stage||"") && (
+                    <div className="flex items-center gap-3">
+                      <div className={`w-2 h-2 rounded-full flex-shrink-0 ${isFollowUpDue(selectedProspect.follow_up_date) ? "bg-red-400" : "bg-slate-600"}`} />
+                      <div className="flex-1">
+                        <div className="text-xs text-slate-400">Next Follow Up</div>
+                        <div className={`text-xs font-mono ${isFollowUpDue(selectedProspect.follow_up_date) ? "text-red-400" : "text-slate-500"}`}>{formatDate(selectedProspect.follow_up_date)}</div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -412,8 +450,6 @@ export default function Home() {
                 { label: "Priority", value: selectedProspect.priority },
                 { label: "Industry", value: selectedProspect.industry },
                 { label: "Location", value: selectedProspect.location },
-                { label: "Last contact", value: selectedProspect.last_contacted ? formatDate(selectedProspect.last_contacted) : "" },
-                { label: "Follow up", value: selectedProspect.follow_up_date ? formatDate(selectedProspect.follow_up_date) : "" },
               ].filter(f => f.value).map(({ label, value }) => (
                 <div key={label} className="flex gap-2">
                   <span className="text-xs text-slate-500 w-14 flex-shrink-0">{label}</span>
@@ -493,7 +529,6 @@ export default function Home() {
               <button onClick={() => { setShowForm(false); setEditingProspect(null); }} className="text-slate-400 hover:text-slate-200 text-lg">✕</button>
             </div>
             <div className="p-5 space-y-4">
-
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {[
                   { label: "Company *", key: "company", placeholder: "e.g. MedFirst Health Systems" },
@@ -502,8 +537,6 @@ export default function Home() {
                   { label: "Contact Name", key: "contact_name", placeholder: "e.g. Sarah Mitchell" },
                   { label: "Contact Title", key: "contact_title", placeholder: "e.g. VP of Operations" },
                   { label: "Contact Email", key: "contact_email", placeholder: "e.g. smitchell@company.com" },
-                  { label: "Last Contacted", key: "last_contacted", placeholder: "", type: "date" },
-                  { label: "Follow-up Date", key: "follow_up_date", placeholder: "", type: "date" },
                   { label: "Proposal Tier", key: "proposal_tier", placeholder: "", type: "select", options: ["", ...TIERS] },
                   { label: "Outcome", key: "outcome", placeholder: "e.g. Interested, revisit Q3" },
                 ].map(({ label, key, placeholder, type, options }) => (
@@ -520,7 +553,6 @@ export default function Home() {
                     )}
                   </div>
                 ))}
-
                 <div>
                   <label className="block text-xs font-mono text-slate-400 uppercase tracking-widest mb-1.5">Track</label>
                   <select value={form.track || TRACKS[0]} onChange={e => setForm(prev => ({ ...prev, track: e.target.value }))}
@@ -528,7 +560,6 @@ export default function Home() {
                     {TRACKS.map(t => <option key={t}>{t}</option>)}
                   </select>
                 </div>
-
                 <div>
                   <label className="block text-xs font-mono text-slate-400 uppercase tracking-widest mb-1.5">Priority</label>
                   <select value={form.priority || "Medium"} onChange={e => setForm(prev => ({ ...prev, priority: e.target.value }))}
@@ -536,7 +567,6 @@ export default function Home() {
                     {PRIORITIES.map(p => <option key={p}>{p}</option>)}
                   </select>
                 </div>
-
                 <div>
                   <label className="block text-xs font-mono text-slate-400 uppercase tracking-widest mb-1.5">Stage</label>
                   <select value={form.stage || "Researched"} onChange={e => setForm(prev => ({ ...prev, stage: e.target.value }))}
@@ -545,28 +575,24 @@ export default function Home() {
                   </select>
                 </div>
               </div>
-
               <div>
                 <label className="block text-xs font-mono text-slate-400 uppercase tracking-widest mb-1.5">Pain Points</label>
                 <textarea value={form.pain_points || ""} onChange={e => setForm(prev => ({ ...prev, pain_points: e.target.value }))}
                   placeholder="Key pain points from the research tool..."
                   rows={3} className="w-full bg-[#181D28] border border-[#252D40] rounded-lg px-3 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-blue-500 resize-none" />
               </div>
-
               <div>
                 <label className="block text-xs font-mono text-slate-400 uppercase tracking-widest mb-1.5">Outreach Angle</label>
                 <textarea value={form.outreach_angle || ""} onChange={e => setForm(prev => ({ ...prev, outreach_angle: e.target.value }))}
                   placeholder="Paste the recommended outreach opening from the research tool..."
                   rows={3} className="w-full bg-[#181D28] border border-[#252D40] rounded-lg px-3 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-blue-500 resize-none" />
               </div>
-
               <div>
                 <label className="block text-xs font-mono text-slate-400 uppercase tracking-widest mb-1.5">Notes</label>
                 <textarea value={form.notes || ""} onChange={e => setForm(prev => ({ ...prev, notes: e.target.value }))}
                   placeholder="Any additional notes..."
                   rows={2} className="w-full bg-[#181D28] border border-[#252D40] rounded-lg px-3 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-blue-500 resize-none" />
               </div>
-
               <div className="flex gap-3 pt-2">
                 <button onClick={saveProspect} disabled={saving || !form.company.trim()}
                   className="flex-1 py-3 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 rounded-xl text-sm font-bold transition-all">
