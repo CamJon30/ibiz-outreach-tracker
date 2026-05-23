@@ -545,7 +545,6 @@ export default function Home() {
                   { label: "Contact Title", key: "contact_title", placeholder: "e.g. VP of Operations" },
                   { label: "Contact Email", key: "contact_email", placeholder: "e.g. smitchell@company.com" },
                   { label: "Initial Contact Date", key: "initial_contact_date", placeholder: "", type: "date" },
-                  { label: "Follow Up Sent Date", key: "last_contacted", placeholder: "", type: "date" },
                   { label: "No Response Date", key: "no_response_date", placeholder: "", type: "date" },
                   { label: "Next Follow Up Date", key: "follow_up_date", placeholder: "", type: "date" },
                   { label: "Proposal Tier", key: "proposal_tier", placeholder: "", type: "select", options: ["", ...TIERS] },
