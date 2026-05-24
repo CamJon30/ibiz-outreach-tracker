@@ -218,15 +218,15 @@ export default function Home() {
   const pipelineStages = ["Researched", "Email Drafted", "Email Sent", "Follow Up Sent", "Connection Request Sent", "No Response", "Connected", "Responded", "Call Booked", "Proposal Sent"];
   const pipelineGroups = pipelineStages.map(s => ({ stage: s, prospects: filtered.filter(p => p.stage === s) }));
 
-  // Stages that mean an initial email was sent at some point
   const emailedStages = ["Email Sent", "Follow Up Sent", "No Response", "Connected", "Responded", "Call Booked", "Proposal Sent", "Follow Up", "Converted", "Not a Fit"];
-  // Stages that mean a follow up was sent at some point
   const followedUpStages = ["Follow Up Sent", "No Response", "Connected", "Responded", "Call Booked", "Proposal Sent", "Follow Up", "Converted", "Not a Fit"];
 
+  // Total emails = initial sends across ALL tracks including MPP
+  // Total follow ups = follow up sends across ALL tracks including MPP
   const stats = {
     total: prospects.length,
-    emailSent: prospects.filter(p => emailedStages.includes(p.stage || "") && p.track !== "DoD Mentor-Protege").length,
-    followUpSent: prospects.filter(p => followedUpStages.includes(p.stage || "") && p.track !== "DoD Mentor-Protege").length,
+    emailSent: prospects.filter(p => emailedStages.includes(p.stage || "") && p.stage !== "Connection Request Sent").length,
+    followUpSent: prospects.filter(p => followedUpStages.includes(p.stage || "")).length,
     connectionSent: prospects.filter(p => p.stage === "Connection Request Sent").length,
     mpp: prospects.filter(p => p.track === "DoD Mentor-Protege").length,
     responded: prospects.filter(p => p.stage === "Responded").length,
