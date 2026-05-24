@@ -220,7 +220,8 @@ export default function Home() {
 
   const stats = {
     total: prospects.length,
-    emailSent: prospects.filter(p => p.stage === "Email Sent" || p.stage === "Follow Up Sent").length,
+    emailSent: prospects.filter(p => p.stage === "Email Sent").length,
+    followUpSent: prospects.filter(p => p.stage === "Follow Up Sent").length,
     connectionSent: prospects.filter(p => p.stage === "Connection Request Sent").length,
     mpp: prospects.filter(p => p.track === "DoD Mentor-Protege").length,
     responded: prospects.filter(p => p.stage === "Responded").length,
@@ -273,10 +274,11 @@ export default function Home() {
       <div className="max-w-7xl mx-auto px-4 py-5">
 
         {/* Stats */}
-        <div className="grid grid-cols-4 md:grid-cols-8 gap-2 mb-5">
+        <div className="grid grid-cols-3 md:grid-cols-9 gap-2 mb-5">
           {[
             { label: "Total", value: stats.total, color: "text-slate-300" },
             { label: "Emailed", value: stats.emailSent, color: "text-blue-400" },
+            { label: "Follow Ups", value: stats.followUpSent, color: "text-sky-400" },
             { label: "LinkedIn", value: stats.connectionSent, color: "text-teal-400" },
             { label: "MPP", value: stats.mpp, color: "text-violet-400" },
             { label: "Responded", value: stats.responded, color: "text-cyan-400" },
