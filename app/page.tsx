@@ -218,9 +218,9 @@ export default function Home() {
   const pipelineStages = ["Researched", "Email Drafted", "Email Sent", "Follow Up Sent", "Connection Request Sent", "No Response", "Connected", "Responded", "Call Booked", "Proposal Sent"];
   const pipelineGroups = pipelineStages.map(s => ({ stage: s, prospects: filtered.filter(p => p.stage === s) }));
 
-  const emailedStages = ["Email Sent", "Follow Up Sent", "Responded", "Call Booked", "Proposal Sent", "Follow Up", "Converted"];
+  const emailedStages = ["Email Sent", "Follow Up Sent", "No Response", "Connected", "Responded", "Call Booked", "Proposal Sent", "Follow Up", "Converted", "Not a Fit"];
   // Only count Follow Up Sent stage -- No Response doesn't guarantee a follow-up was sent
-  const followedUpStages = ["Follow Up Sent", "Responded", "Call Booked", "Proposal Sent", "Converted"];
+  const followedUpStages = ["Follow Up Sent", "Responded", "Call Booked", "Proposal Sent", "Converted", "No Response"];
 
   // Total emails = initial sends across ALL tracks including MPP
   // Total follow ups = follow up sends across ALL tracks including MPP
